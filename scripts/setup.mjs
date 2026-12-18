@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync, statSync } from "node:fs";
 import { copyFile, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -10,8 +10,11 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PLUGIN_ROOT = path.resolve(__dirname, "..");
 const SKILL_SOURCE = path.join(PLUGIN_ROOT, "skills", "tact", "SKILL.md");
+const RULES_SOURCE = path.join(PLUGIN_ROOT, "rules", "AGENTS.md");
 const DEFAULT_MCP_URL = "http://127.0.0.1:4321/mcp";
 const SERVER_NAME = "tact";
+const RULES_START_MARKER = "<!-- tact:start -->";
+const RULES_END_MARKER = "<!-- tact:end -->";
 
 const ALL_HARNESS_IDS = [
   "antigravity",
@@ -34,9 +37,52 @@ function hasCommand(cmd) {
   }
 }
 
-function detectHarnesses(homeDir, checkPath = true) {
+function detectClaudeProfileDirs(homeDir, explicitDirs = []) {
+  if (explicitDirs.length > 0) {
+    return Array.from(
+      new Set(
+        explicitDirs.map((d) =>
+          d.startsWith("~/") ? path.join(homeDir, d.slice(2)) : path.resolve(d)
+        )
+      )
+    );
+  }
+
+  const found = [];
+  if (existsSync(homeDir)) {
+    for (const name of readdirSync(homeDir)) {
+      if (name !== ".claude" && !name.startsWith(".claude-")) continue;
+      const fullPath = path.join(homeDir, name);
+      try {
+        if (!statSync(fullPath).isDirectory()) continue;
+        // Confirm it looks like a Claude Code profile dir (exclude plugin data dirs like ~/.claude-mem)
+        if (
+          name === ".claude" ||
+          existsSync(path.join(fullPath, ".claude.json")) ||
+          (existsSync(path.join(fullPath, "settings.json")) &&
+            (existsSync(path.join(fullPath, "projects")) ||
+              existsSync(path.join(fullPath, "history.jsonl"))))
+        ) {
+          found.push(fullPath);
+        }
+      } catch {
+        // ignore unreadable entries
+      }
+    }
+  }
+
+  found.sort((a, b) => {
+    if (path.basename(a) === ".claude") return -1;
+    if (path.basename(b) === ".claude") return 1;
+    return a.localeCompare(b);
+  });
+  return found;
+}
+
+function detectHarnesses(homeDir, checkPath = true, explicitClaudeDirs = []) {
   const has = (rel) => existsSync(path.join(homeDir, rel));
   const cmd = (c) => (checkPath ? hasCommand(c) : false);
+  const claudeDirs = detectClaudeProfileDirs(homeDir, explicitClaudeDirs);
 
   return [
     {
@@ -52,12 +98,13 @@ function detectHarnesses(homeDir, checkPath = true) {
     {
       id: "claude-code",
       name: "Claude Code",
-      detected: has(".claude") || has(".claude.json") || cmd("claude"),
-      reason: has(".claude")
-        ? "~/.claude"
-        : has(".claude.json")
-          ? "~/.claude.json"
-          : "claude CLI",
+      detected: claudeDirs.length > 0 || has(".claude.json") || cmd("claude"),
+      reason:
+        claudeDirs.length > 0
+          ? claudeDirs.map((d) => `~/${path.relative(homeDir, d)}`).join(", ")
+          : has(".claude.json")
+            ? "~/.claude.json"
+            : "claude CLI",
     },
     {
       id: "opencode",
@@ -134,6 +181,50 @@ async function removeSkillDir(skillDir, dryRun) {
   if (!existsSync(skillDir)) return false;
   if (!dryRun) {
     await rm(skillDir, { recursive: true, force: true });
+  }
+  return true;
+}
+
+async function upsertManagedRulesBlock(targetPath, dryRun) {
+  if (dryRun) return;
+  const rulesText = (await readFile(RULES_SOURCE, "utf8")).trim();
+  const block = `${RULES_START_MARKER}\n${rulesText}\n${RULES_END_MARKER}`;
+  const existing = existsSync(targetPath) ? await readFile(targetPath, "utf8") : "";
+
+  if (existing) await backupOnce(targetPath);
+
+  const blockRe = new RegExp(
+    `${escapeRegExp(RULES_START_MARKER)}[\\s\\S]*?${escapeRegExp(RULES_END_MARKER)}`,
+    "m"
+  );
+  let next;
+  if (blockRe.test(existing)) {
+    next = existing.replace(blockRe, block);
+  } else if (existing.trim()) {
+    next = `${existing.trimEnd()}\n\n${block}\n`;
+  } else {
+    next = `${block}\n`;
+  }
+  await writeTextAtomic(targetPath, next);
+}
+
+async function removeManagedRulesBlock(targetPath, dryRun) {
+  if (!existsSync(targetPath)) return false;
+  const existing = await readFile(targetPath, "utf8");
+  const blockRe = new RegExp(
+    `\\n*${escapeRegExp(RULES_START_MARKER)}[\\s\\S]*?${escapeRegExp(RULES_END_MARKER)}\\n*`,
+    "m"
+  );
+  if (!blockRe.test(existing)) return false;
+
+  if (!dryRun) {
+    await backupOnce(targetPath);
+    const cleaned = existing.replace(blockRe, "\n\n").trim();
+    if (!cleaned) {
+      await rm(targetPath, { force: true });
+    } else {
+      await writeTextAtomic(targetPath, `${cleaned}\n`);
+    }
   }
   return true;
 }
@@ -297,8 +388,9 @@ async function uninstallAntigravity(homeDir, dryRun) {
   return [];
 }
 
-async function runInstall({ homeDir, mcpUrl, only, all, dryRun, checkPath }) {
-  const detected = detectHarnesses(homeDir, checkPath);
+async function runInstall({ homeDir, mcpUrl, only, all, dryRun, checkPath, claudeDirs }) {
+  const detected = detectHarnesses(homeDir, checkPath, claudeDirs);
+  const resolvedClaudeDirs = detectClaudeProfileDirs(homeDir, claudeDirs);
   const targets = new Set(
     only.length > 0
       ? only
@@ -325,11 +417,39 @@ async function runInstall({ homeDir, mcpUrl, only, all, dryRun, checkPath }) {
           break;
 
         case "claude-code": {
-          const mcpFile = path.join(homeDir, ".claude.json");
-          const skillFile = path.join(homeDir, ".claude", "skills", "tact", "SKILL.md");
-          await upsertNestedJson(mcpFile, "mcpServers", { type: "http", url: mcpUrl }, dryRun);
-          await installSkill(skillFile, dryRun);
-          details.push(`MCP configured in ${mcpFile}`, `skill installed at ${skillFile}`);
+          const profileDirs =
+            resolvedClaudeDirs.length > 0
+              ? resolvedClaudeDirs
+              : [path.join(homeDir, ".claude")];
+          const defaultClaudeDir = path.join(homeDir, ".claude");
+          const mcpEntry = { type: "http", url: mcpUrl };
+
+          for (const dir of profileDirs) {
+            const isDefault = path.resolve(dir) === path.resolve(defaultClaudeDir);
+            if (isDefault) {
+              const rootMcpFile = path.join(homeDir, ".claude.json");
+              await upsertNestedJson(rootMcpFile, "mcpServers", mcpEntry, dryRun);
+              details.push(`MCP configured in ${rootMcpFile}`);
+
+              const innerMcpFile = path.join(dir, ".claude.json");
+              if (existsSync(innerMcpFile)) {
+                await upsertNestedJson(innerMcpFile, "mcpServers", mcpEntry, dryRun);
+                details.push(`MCP configured in ${innerMcpFile}`);
+              }
+            } else {
+              const profileMcpFile = path.join(dir, ".claude.json");
+              await upsertNestedJson(profileMcpFile, "mcpServers", mcpEntry, dryRun);
+              details.push(`MCP configured in ${profileMcpFile}`);
+            }
+
+            const skillFile = path.join(dir, "skills", "tact", "SKILL.md");
+            await installSkill(skillFile, dryRun);
+            details.push(`skill installed at ${skillFile}`);
+
+            const claudeMd = path.join(dir, "CLAUDE.md");
+            await upsertManagedRulesBlock(claudeMd, dryRun);
+            details.push(`rules installed in ${claudeMd}`);
+          }
           break;
         }
 
@@ -405,8 +525,9 @@ async function runInstall({ homeDir, mcpUrl, only, all, dryRun, checkPath }) {
   );
 }
 
-async function runUninstall({ homeDir, dryRun }) {
+async function runUninstall({ homeDir, dryRun, claudeDirs }) {
   console.log(`\nRemoving Tact Plugin ${dryRun ? "(dry-run)" : ""}...\n`);
+  const resolvedClaudeDirs = detectClaudeProfileDirs(homeDir, claudeDirs);
 
   const ops = [
     ["Antigravity", () => uninstallAntigravity(homeDir, dryRun)],
@@ -417,8 +538,21 @@ async function runUninstall({ homeDir, dryRun }) {
         if (await removeNestedJson(path.join(homeDir, ".claude.json"), "mcpServers", dryRun)) {
           res.push("removed MCP from ~/.claude.json");
         }
-        if (await removeSkillDir(path.join(homeDir, ".claude", "skills", "tact"), dryRun)) {
-          res.push("removed ~/.claude/skills/tact");
+        const profileDirs =
+          resolvedClaudeDirs.length > 0
+            ? resolvedClaudeDirs
+            : [path.join(homeDir, ".claude")];
+        for (const dir of profileDirs) {
+          const rel = `~/${path.relative(homeDir, dir)}`;
+          if (await removeNestedJson(path.join(dir, ".claude.json"), "mcpServers", dryRun)) {
+            res.push(`removed MCP from ${rel}/.claude.json`);
+          }
+          if (await removeSkillDir(path.join(dir, "skills", "tact"), dryRun)) {
+            res.push(`removed ${rel}/skills/tact`);
+          }
+          if (await removeManagedRulesBlock(path.join(dir, "CLAUDE.md"), dryRun)) {
+            res.push(`removed Tact rules from ${rel}/CLAUDE.md`);
+          }
         }
         return res;
       },
@@ -535,7 +669,7 @@ async function runUninstall({ homeDir, dryRun }) {
   console.log("\nUninstall complete.\n");
 }
 
-async function runStatus({ homeDir, mcpUrl }) {
+async function runStatus({ homeDir, mcpUrl, claudeDirs }) {
   const healthUrl = mcpUrl.replace(/\/mcp\/?$/, "/health");
   let serverStatus = "offline (launch Tact app to start MCP server)";
   try {
@@ -551,7 +685,7 @@ async function runStatus({ homeDir, mcpUrl }) {
   console.log(`  Plugin root : ${PLUGIN_ROOT}`);
   console.log(`  MCP server  : ${serverStatus}\n`);
 
-  const detected = detectHarnesses(homeDir, true);
+  const detected = detectHarnesses(homeDir, true, claudeDirs);
   console.log("  Detected harnesses:");
   for (const h of detected) {
     console.log(`    ${h.detected ? "●" : "○"} ${h.name} (${h.detected ? h.reason : "not detected"})`);
@@ -565,6 +699,7 @@ function parseArgs(argv) {
   let dryRun = false;
   let all = false;
   let only = [];
+  let claudeDirs = [];
   let mcpUrl = DEFAULT_MCP_URL;
   let homeDir = os.homedir();
   let checkPath = true;
@@ -582,6 +717,11 @@ function parseArgs(argv) {
         .split(",")
         .map((s) => s.trim())
         .filter(Boolean);
+    } else if (arg === "--claude-dirs" && args[i + 1]) {
+      claudeDirs = args[++i]
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
     } else if (arg === "--url" && args[i + 1]) {
       mcpUrl = args[++i];
     } else if (arg === "--home" && args[i + 1]) {
@@ -595,17 +735,18 @@ Usage:
   node scripts/setup.mjs [install|uninstall|status] [options]
 
 Options:
-  --dry-run              Preview changes without writing files
-  --only <h1,h2,...>     Target specific harnesses (${ALL_HARNESS_IDS.join(",")})
-  --all                  Configure all supported harnesses even if not detected
-  --url <mcp-url>        Custom MCP endpoint (default: ${DEFAULT_MCP_URL})
-  --home <dir>           Override HOME directory (for testing)
+  --dry-run                Preview changes without writing files
+  --only <h1,h2,...>       Target specific harnesses (${ALL_HARNESS_IDS.join(",")})
+  --claude-dirs <d1,d2>    Explicit Claude Code profile dirs (auto-detects ~/.claude and ~/.claude-*)
+  --all                    Configure all supported harnesses even if not detected
+  --url <mcp-url>          Custom MCP endpoint (default: ${DEFAULT_MCP_URL})
+  --home <dir>             Override HOME directory (for testing)
 `);
       process.exit(0);
     }
   }
 
-  return { command, dryRun, all, only, mcpUrl, homeDir, checkPath };
+  return { command, dryRun, all, only, claudeDirs, mcpUrl, homeDir, checkPath };
 }
 
 const opts = parseArgs(process.argv);

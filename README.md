@@ -99,7 +99,7 @@ npm run plugin:install
 | Harness | What gets configured |
 | :--- | :--- |
 | **Antigravity** | Registers native plugin in `~/.gemini/config/plugins.json` (MCP + `rules/AGENTS.md` + `skills/tact/SKILL.md`) |
-| **Claude Code** | Adds HTTP MCP in `~/.claude.json` + `~/.claude/skills/tact/SKILL.md` |
+| **Claude Code** | Auto-detects `~/.claude` and all `~/.claude-*` profiles (`CLAUDE_CONFIG_DIR`): configures HTTP MCP, `skills/tact/SKILL.md`, and managed Tact rules in `CLAUDE.md` |
 | **OpenCode** | Adds remote MCP in `~/.config/opencode/opencode.json` + `~/.config/opencode/skills/tact/SKILL.md` |
 | **OpenAI Codex CLI** | Adds `[mcp_servers.tact]` in `~/.codex/config.toml` + `~/.codex/skills/tact/SKILL.md` |
 | **Cursor** | Adds MCP in `~/.cursor/mcp.json` + `~/.cursor/skills/tact/SKILL.md` |
@@ -112,6 +112,7 @@ Useful CLI options:
 ```bash
 node scripts/setup.mjs install --dry-run                      # preview changes without writing
 node scripts/setup.mjs install --only antigravity,claude-code # target specific harnesses
+node scripts/setup.mjs install --only claude-code --claude-dirs ~/.claude,~/.claude-work
 npm run plugin:status                                         # check MCP server health & detected harnesses
 npm run plugin:uninstall                                      # cleanly remove Tact from all configs
 ```
