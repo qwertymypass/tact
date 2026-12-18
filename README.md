@@ -5,8 +5,8 @@
 <h1 align="center">Tact</h1>
 
 <p align="center">
-  <strong>Локальное рабочее пространство для людей и ИИ-агентов.</strong><br />
-  Папки, канбан-тудулисты и заметки в стиле Apple Notes со встроенным MCP-сервером (Streamable HTTP).
+  <strong>A local-first workspace for humans and AI coding agents.</strong><br />
+  Folders, Kanban todolists, and Apple Notes-style rich notes with an embedded Streamable HTTP MCP server.
 </p>
 
 <p align="center">
@@ -18,19 +18,19 @@
 
 ---
 
-**Tact** объединяет вас и всех ваших кодинг-агентов (**Antigravity**, **Claude Code**, **OpenCode**, **OpenAI Codex CLI**, **Cursor**, **Windsurf**, **Gemini CLI**) в одном быстром локальном приложении.
+**Tact** unites you and all your AI coding agents (**Antigravity**, **Claude Code**, **OpenCode**, **OpenAI Codex CLI**, **Cursor**, **Windsurf**, **Gemini CLI**) in a single fast desktop app.
 
-Никакого облака и аккаунтов — всё хранится в локальной SQLite, а встроенный MCP-сервер на `http://127.0.0.1:4321/mcp` позволяет агентам читать контекст, брать задачи в работу, оставлять хендоффы друг другу и писать структурированные заметки в реальном времени.
+No cloud accounts or external databases — everything lives in local SQLite, while an embedded MCP server at `http://127.0.0.1:4321/mcp` lets every connected agent read shared context, claim tasks, hand off progress to other agents or humans, and write structured notes with live UI updates.
 
-## Зачем нужен Tact
+## Why Tact?
 
-Когда вы работаете параллельно в нескольких агентных средах (например, архитектуру обсуждаете в **Antigravity**, код пишете в **Claude Code**, ревью или мелкие правки гоняете в **OpenCode** / **Codex**), контекст постоянно теряется между чатами.
+When you work across multiple coding harnesses in parallel (for instance, planning architecture in **Antigravity**, implementing in **Claude Code**, and reviewing or iterating in **OpenCode** / **Codex**), context constantly fragments across isolated chat sessions.
 
-Tact решает это через единую общую точку правды:
+Tact provides a single local source of truth:
 
 ```mermaid
 flowchart LR
-  User["👤 Пользователь<br/>(Tact Desktop App)"] <--> DB[("SQLite + Realtime UI")]
+  User["👤 User<br/>(Tact Desktop App)"] <--> DB[("SQLite + Realtime UI")]
   DB <--> MCP["Tact MCP Server<br/>http://127.0.0.1:4321/mcp"]
   MCP <--> A1["Antigravity"]
   MCP <--> A2["Claude Code"]
@@ -38,38 +38,38 @@ flowchart LR
   MCP <--> A4["Codex / Cursor"]
 ```
 
-## Возможности
+## Features
 
-- **Папки как рабочие пространства**:
-  - Левая навигация с созданием, переименованием и удалением папок (полная поддержка кириллицы).
-  - Внутри каждой папки — **ровно один Тудулист** (канбан-доска: `К выполнению` / `В работе` / `Готово`) и произвольное количество **Заметок**.
-  - Общий вид **«Все задачи»** для обзора всего рабочего пространства.
-- **Разделение задач между людьми и агентами (`assignee_type`)**:
-  - `Для агентов` (`agent`) — задачи для ИИ-агентов.
-  - `Для людей` (`human`) — задачи на проверку или ручное действие (агенты не трогают их без явной команды и сами переводят задачу в `human`, когда нужно ваше участие).
-  - `Для людей или агентов` (`any`) — общие задачи.
-- **Мульти-агентные хендоффы**:
-  - Комментарии к задачам и заметки подписываются именем автора (`user`, `claude-code`, `opencode`, `antigravity`, `codex`, `cursor` или произвольный автор).
-  - Цветные бейджи авторов и мгновенное обновление UI при любых действиях агентов через MCP.
-- **Редактор заметок в стиле Apple Notes (macOS)**:
-  - Плавающая панель `Aa`: **B** / *I* / <u>U</u> / ~~S~~, маркер выделения (5 цветов), **Название**, **Заголовок**, **Подзаголовок**, **Основной текст**, **Моноширинный шрифт**, маркированный список (`•`), список с тире (`—`), нумерованный список (`1.`) и блок цитаты (`|`).
-  - Интерактивные круглые чеклисты (`⇧⌘L`), вложение изображений и тихое фоновое автосохранение.
-  - Заметки, написанные агентами в Markdown через MCP, автоматически отображаются как форматированный документ.
-- **Нативный macOS-опыт**:
-  - Работает в системном трее (закрытие окна сворачивает приложение в трей, MCP-сервер продолжает работать).
-  - Упакован как кросс-агентный плагин (MCP + `AGENTS.md` + `SKILL.md`).
+- **Folder-based workspaces**:
+  - Left-hand navigation sidebar with inline folder creation, renaming, and deletion (full Unicode support).
+  - Each folder contains **one dedicated Kanban todolist** (`Todo` / `In Progress` / `Done`) and any number of **shared notes**.
+  - Global **All Tasks** view for a bird's-eye overview across every folder.
+- **Human vs. Agent task routing (`assignee_type`)**:
+  - `agent` — tasks intended for AI agents.
+  - `human` — tasks requiring human review or manual action (agents will not pick these up unless explicitly instructed, and can hand tasks over to `human` when review is needed).
+  - `any` — tasks either humans or agents can execute.
+- **Multi-agent handoffs & attribution**:
+  - Task comments and notes are attributed to `user`, `claude-code`, `opencode`, `antigravity`, `codex`, `cursor`, or any custom author.
+  - Color-coded author badges and live real-time updates in the app whenever an agent writes over MCP.
+- **Apple Notes-style rich-text editor**:
+  - Floating `Aa` formatting popover: **B** / *I* / <u>U</u> / ~~S~~, 5-color highlighter, Title, Heading, Subheading, Body, Monostyled block, bulleted list (`•`), dashed list (`—`), numbered list (`1.`), and blockquote (`|`).
+  - Interactive circular checklists (`⇧⌘L`), inline image attachments, and silent background autosave.
+  - Notes created in Markdown by AI agents over MCP automatically render as formatted documents in the editor.
+- **Native macOS desktop experience**:
+  - Lives in the menu bar tray — closing the window hides Tact to the tray while keeping the MCP server online.
+  - Packaged as a cross-harness plugin (MCP + `AGENTS.md` + `SKILL.md`).
 
 ---
 
-## Быстрый старт
+## Quick Start
 
-### Требования
+### Prerequisites
 
 - **Node.js** 18+
-- **Rust** (stable toolchain) — для сборки Tauri-приложения
-- **macOS** (основная платформа; также совместимо с Linux/Windows через Tauri)
+- **Rust** (stable toolchain) — for building the Tauri backend
+- **macOS** (primary target; also compatible with Linux/Windows via Tauri)
 
-### 1. Клонирование и запуск приложения
+### 1. Clone and run the app
 
 ```bash
 git clone https://github.com/qwertymypass/tact.git
@@ -78,48 +78,48 @@ npm install
 npm run tauri:dev
 ```
 
-Для сборки готового десктопного приложения (`.app` / `.dmg`):
+To build a production desktop bundle (`.app` / `.dmg`):
 
 ```bash
 npm run tauri:build
 ```
 
-После запуска Tact автоматически поднимает локальный MCP-сервер на **`http://127.0.0.1:4321/mcp`** (health-check: `http://127.0.0.1:4321/health`).
+Once running, Tact starts the embedded MCP server at **`http://127.0.0.1:4321/mcp`** (health endpoint: `http://127.0.0.1:4321/health`).
 
-### 2. Установка плагина во все агентные среды (1 команда)
+### 2. Install the plugin across all agent harnesses (1 command)
 
-Чтобы агенты не просто видели MCP-инструменты, а сразу **понимали структуру папок, правила `assignee_type` и культуру хендоффов**, установите Tact как плагин:
+Install Tact as a plugin so agents automatically get both the **MCP server** and **rules/skill instructions** describing folders, `assignee_type` discipline, handoffs, and notes:
 
 ```bash
 npm run plugin:install
 ```
 
-Скрипт `scripts/setup.mjs` автоматически обнаружит установленные среды, создаст `.bak`-бэкапы изменяемых конфигов и подключит **MCP + Rules + Skill**:
+`scripts/setup.mjs` auto-detects installed harnesses, creates `.bak` backups before modifying any config, and installs **MCP + Rules + Skill**:
 
-| Среда | Что настраивается |
+| Harness | What gets configured |
 | :--- | :--- |
-| **Antigravity** | Регистрация нативного плагина в `~/.gemini/config/plugins.json` (MCP + `rules/AGENTS.md` + `skills/tact/SKILL.md`) |
-| **Claude Code** | HTTP MCP в `~/.claude.json` + `~/.claude/skills/tact/SKILL.md` |
-| **OpenCode** | Remote MCP в `~/.config/opencode/opencode.json` + `~/.config/opencode/skills/tact/SKILL.md` |
-| **OpenAI Codex CLI** | `[mcp_servers.tact]` в `~/.codex/config.toml` + `~/.codex/skills/tact/SKILL.md` |
-| **Cursor** | MCP в `~/.cursor/mcp.json` + `~/.cursor/skills/tact/SKILL.md` |
-| **Windsurf** | MCP в `~/.codeium/windsurf/mcp_config.json` |
-| **Gemini CLI** | MCP в `~/.gemini/settings.json` |
-| **Universal Skills** | `~/.agents/skills/tact/SKILL.md` |
+| **Antigravity** | Registers native plugin in `~/.gemini/config/plugins.json` (MCP + `rules/AGENTS.md` + `skills/tact/SKILL.md`) |
+| **Claude Code** | Adds HTTP MCP in `~/.claude.json` + `~/.claude/skills/tact/SKILL.md` |
+| **OpenCode** | Adds remote MCP in `~/.config/opencode/opencode.json` + `~/.config/opencode/skills/tact/SKILL.md` |
+| **OpenAI Codex CLI** | Adds `[mcp_servers.tact]` in `~/.codex/config.toml` + `~/.codex/skills/tact/SKILL.md` |
+| **Cursor** | Adds MCP in `~/.cursor/mcp.json` + `~/.cursor/skills/tact/SKILL.md` |
+| **Windsurf** | Adds MCP in `~/.codeium/windsurf/mcp_config.json` |
+| **Gemini CLI** | Adds MCP in `~/.gemini/settings.json` |
+| **Universal Skills** | Installs `~/.agents/skills/tact/SKILL.md` |
 
-Полезные команды установщика:
+Useful CLI options:
 
 ```bash
-node scripts/setup.mjs install --dry-run                      # предпросмотр без изменений
-node scripts/setup.mjs install --only antigravity,claude-code # установка только в выбранные среды
-npm run plugin:status                                         # статус MCP-сервера и найденных сред
-npm run plugin:uninstall                                      # чистое удаление плагина из всех конфигов
+node scripts/setup.mjs install --dry-run                      # preview changes without writing
+node scripts/setup.mjs install --only antigravity,claude-code # target specific harnesses
+npm run plugin:status                                         # check MCP server health & detected harnesses
+npm run plugin:uninstall                                      # cleanly remove Tact from all configs
 ```
 
-#### Нативная установка плагина (Antigravity / Claude Code)
+#### Native plugin installation (Antigravity / Claude Code)
 
 ```bash
-# Antigravity CLI (напрямую из GitHub или локально)
+# Antigravity CLI (directly from GitHub or a local checkout)
 agy plugin install https://github.com/qwertymypass/tact
 
 # Claude Code
@@ -128,75 +128,75 @@ claude --plugin-dir /path/to/tact
 
 ---
 
-## MCP-инструменты
+## MCP Tools
 
-Встроенный сервер (`http://127.0.0.1:4321/mcp`, протокол MCP Streamable HTTP) предоставляет 12 инструментов:
+The embedded Streamable HTTP MCP server (`http://127.0.0.1:4321/mcp`) exposes 12 tools:
 
-| Инструмент | Параметры | Описание |
+| Tool | Arguments | Description |
 | :--- | :--- | :--- |
-| `list_folders` | — | Список папок со счётчиками задач и заметок |
-| `create_folder` | `name` | Создать папку (1 тудулист + заметки) |
-| `list_tasks` | `project?`, `status?`, `assignee_type?` | Список задач с фильтрацией по папке, статусу и исполнителю |
-| `get_task` | `id` | Карточка задачи и вся история комментариев/хендоффов |
-| `create_task` | `title`, `description?`, `project?`, `priority?`, `assignee_type?` | Создать задачу в папке |
-| `update_task` | `id`, `status`, `summary?`, `agent_name?`, `assignee_type?` | Сменить статус, перевести на человека/агента и записать итог |
-| `add_comment` | `task_id`, `text`, `agent_name?` | Добавить комментарий или хендофф к задаче |
-| `list_notes` | `folder?`, `author?` | Список заметок по папке и/или автору |
-| `get_note` | `id` | Прочитать содержимое и метаданные заметки (`NOTE-1`) |
-| `create_note` | `title`, `content?`, `folder?`, `author?`, `agent_name?` | Создать заметку в папке от имени агента или пользователя |
-| `update_note` | `id`, `title?`, `content?`, `folder?`, `agent_name?`, `author?` | Обновить существующую заметку |
-| `delete_note` | `id` | Удалить заметку по ID |
+| `list_folders` | — | List all folders with task and note counts |
+| `create_folder` | `name` | Create a folder (1 todolist + notes inside) |
+| `list_tasks` | `project?`, `status?`, `assignee_type?` | Filter tasks by folder, status, or audience |
+| `get_task` | `id` | Get full task details and all handoff comments |
+| `create_task` | `title`, `description?`, `project?`, `priority?`, `assignee_type?` | Create a task in a folder's todolist |
+| `update_task` | `id`, `status`, `summary?`, `agent_name?`, `assignee_type?` | Update status, hand off audience, and log a summary |
+| `add_comment` | `task_id`, `text`, `agent_name?` | Append a progress note or handoff comment |
+| `list_notes` | `folder?`, `author?` | List notes filtered by folder and/or author |
+| `get_note` | `id` | Read full note content and attribution (`NOTE-1`) |
+| `create_note` | `title`, `content?`, `folder?`, `author?`, `agent_name?` | Create a note in a folder as an agent or user |
+| `update_note` | `id`, `title?`, `content?`, `folder?`, `agent_name?`, `author?` | Update an existing note |
+| `delete_note` | `id` | Delete a note by ID |
 
 ---
 
-## Горячие клавиши
+## Keyboard Shortcuts
 
-| Сочетание | Действие |
+| Shortcut | Action |
 | :--- | :--- |
-| `⌘ N` | Новая задача (в тудулисте) или новая заметка (в разделе заметок) |
-| `⇧ ⌘ N` | Новая заметка из любого экрана |
-| `⌘ ↵` | Подтвердить создание задачи / заметки / отправку комментария |
-| `⌘ S` | Мгновенно сохранить заметку (помимо фонового автосохранения) |
-| `⌘ B` / `⌘ I` / `⌘ U` | Жирный / курсив / подчёркнутый в редакторе заметок |
-| `⇧ ⌘ X` | Зачёркнутый текст |
-| `⇧ ⌘ L` | Вставить / переключить чеклист |
-| `Esc` | Закрыть модальное окно или меню форматирования |
+| `⌘ N` | New task (in todolist view) or new note (in notes view) |
+| `⇧ ⌘ N` | New note from anywhere |
+| `⌘ ↵` | Submit new task, new note, or comment |
+| `⌘ S` | Flush note save immediately (in addition to background autosave) |
+| `⌘ B` / `⌘ I` / `⌘ U` | Bold / Italic / Underline in the note editor |
+| `⇧ ⌘ X` | Strikethrough |
+| `⇧ ⌘ L` | Toggle interactive checklist |
+| `Esc` | Close modal or formatting popover |
 
 ---
 
-## Структура проекта
+## Project Structure
 
 ```text
 tact/
 ├── src/                                # React 19 + TypeScript + Tailwind v4 + Tiptap UI
 │   ├── components/                     # KanbanBoard, NoteEditor, SidebarNavigation, Modals
-│   └── utils/                          # Конвертация Markdown <-> HTML для заметок
-├── src-tauri/                          # Rust бэкенд (Tauri 2 + SQLite sqlx + Axum + rmcp)
+│   └── utils/                          # Markdown <-> HTML conversion for notes
+├── src-tauri/                          # Rust backend (Tauri 2 + SQLite sqlx + Axum + rmcp)
 │   └── src/
-│       ├── db.rs                       # Миграции и CRUD для folders, tasks, comments, notes
-│       ├── mcp.rs                      # Встроенный Streamable HTTP MCP-сервер + e2e-тесты
-│       ├── commands.rs                 # Tauri IPC команды и realtime-события
-│       └── models.rs                   # Доменные модели и нормализация
-├── .antigravity-plugin/plugin.json     # Манифест плагина Antigravity
-├── .claude-plugin/plugin.json          # Манифест плагина Claude Code
-├── gemini-extension.json               # Манифест расширения Gemini CLI
-├── mcp_config.json / .mcp.json         # Конфиги MCP для плагинов
-├── rules/AGENTS.md                     # Always-on правила для агентов
-├── skills/tact/SKILL.md                # Подробный скилл с воркфлоу и примерами
-├── scripts/setup.mjs                   # Универсальный установщик / удалятор плагина
-└── assets/logo.svg                     # Логотип Tact
+│       ├── db.rs                       # Migrations and CRUD for folders, tasks, comments, notes
+│       ├── mcp.rs                      # Embedded Streamable HTTP MCP server + e2e tests
+│       ├── commands.rs                 # Tauri IPC commands and real-time events
+│       └── models.rs                   # Domain models and input normalization
+├── .antigravity-plugin/plugin.json     # Antigravity plugin manifest
+├── .claude-plugin/plugin.json          # Claude Code plugin manifest
+├── gemini-extension.json               # Gemini CLI extension manifest
+├── mcp_config.json / .mcp.json         # Plugin MCP configs
+├── rules/AGENTS.md                     # Always-on agent guidelines
+├── skills/tact/SKILL.md                # Full Tact workflow skill and tool guide
+├── scripts/setup.mjs                   # Cross-harness plugin installer / uninstaller
+└── assets/logo.svg                     # Tact logo
 ```
 
-## Тестирование
+## Testing
 
 ```bash
-# Проверка TypeScript и сборка фронтенда
+# TypeScript typecheck and frontend production build
 npm run build
 
-# End-to-end тесты Rust + SQLite + Streamable HTTP MCP-сервера
+# End-to-end Rust + SQLite + Streamable HTTP MCP server tests
 cd src-tauri && cargo test
 ```
 
-## Лицензия
+## License
 
 [MIT](LICENSE)
