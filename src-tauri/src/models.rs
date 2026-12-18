@@ -100,7 +100,7 @@ pub struct McpStatus {
     pub error: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TasksUpdatedEvent {
     pub reason: String,
     pub task_id: Option<String>,

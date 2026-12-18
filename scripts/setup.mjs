@@ -13,6 +13,7 @@ const SKILL_SOURCE = path.join(PLUGIN_ROOT, "skills", "tact", "SKILL.md");
 const RULES_SOURCE = path.join(PLUGIN_ROOT, "rules", "AGENTS.md");
 const DEFAULT_MCP_URL = "http://127.0.0.1:4321/mcp";
 const SERVER_NAME = "tact";
+const LAUNCH_AGENT_LABEL = "com.tact.mcp";
 const RULES_START_MARKER = "<!-- tact:start -->";
 const RULES_END_MARKER = "<!-- tact:end -->";
 
@@ -669,6 +670,124 @@ async function runUninstall({ homeDir, dryRun, claudeDirs }) {
   console.log("\nUninstall complete.\n");
 }
 
+function resolveTactBinary() {
+  const candidates = [
+    "/Applications/Tact.app/Contents/MacOS/tact",
+    path.join(PLUGIN_ROOT, "src-tauri", "target", "release", "tact"),
+  ];
+  return candidates.find((p) => existsSync(p)) ?? null;
+}
+
+function getLaunchAgentPlistPath(homeDir) {
+  return path.join(homeDir, "Library", "LaunchAgents", `${LAUNCH_AGENT_LABEL}.plist`);
+}
+
+function buildLaunchAgentPlist(binaryPath, logPath) {
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>${LAUNCH_AGENT_LABEL}</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>${binaryPath}</string>
+    <string>--mcp-daemon</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>${logPath}</string>
+  <key>StandardErrorPath</key>
+  <string>${logPath}</string>
+</dict>
+</plist>
+`;
+}
+
+async function runService({ subcommand, homeDir, dryRun, mcpUrl }) {
+  if (process.platform !== "darwin") {
+    console.error("Background LaunchAgent service is currently supported on macOS only.");
+    process.exit(1);
+  }
+
+  const plistPath = getLaunchAgentPlistPath(homeDir);
+  const logPath = path.join(homeDir, "Library", "Logs", "tact-mcp.log");
+  const uid = process.getuid?.() ?? "";
+  const domain = `gui/${uid}`;
+
+  if (subcommand === "install") {
+    const binaryPath = resolveTactBinary();
+    if (!binaryPath) {
+      console.error(
+        "Could not find Tact binary at /Applications/Tact.app or src-tauri/target/release/tact.\nRun `npm run tauri:build -- --bundles app` first."
+      );
+      process.exit(1);
+    }
+
+    console.log(`\nInstalling Tact MCP LaunchAgent ${dryRun ? "(dry-run)" : ""}`);
+    console.log(`  Binary : ${binaryPath}`);
+    console.log(`  Plist  : ${plistPath}`);
+    console.log(`  Log    : ${logPath}\n`);
+
+    if (!dryRun) {
+      await mkdir(path.dirname(logPath), { recursive: true });
+      await writeTextAtomic(plistPath, buildLaunchAgentPlist(binaryPath, logPath));
+      try {
+        execFileSync("launchctl", ["bootout", domain, plistPath], { stdio: "ignore" });
+      } catch {
+        // not loaded yet
+      }
+      execFileSync("launchctl", ["bootstrap", domain, plistPath], { stdio: "inherit" });
+      try {
+        execFileSync("launchctl", ["kickstart", "-k", `${domain}/${LAUNCH_AGENT_LABEL}`], {
+          stdio: "ignore",
+        });
+      } catch {
+        // already running
+      }
+      console.log("  ✓ Tact MCP daemon installed and started (always-on, survives UI quit & reboot).\n");
+    }
+    return;
+  }
+
+  if (subcommand === "uninstall") {
+    console.log(`\nRemoving Tact MCP LaunchAgent ${dryRun ? "(dry-run)" : ""}...\n`);
+    if (!dryRun) {
+      try {
+        execFileSync("launchctl", ["bootout", domain, plistPath], { stdio: "ignore" });
+      } catch {
+        // not loaded
+      }
+      if (existsSync(plistPath)) {
+        await rm(plistPath, { force: true });
+        console.log(`  ✓ Removed ${plistPath}`);
+      } else {
+        console.log("  - LaunchAgent plist not found");
+      }
+    }
+    console.log();
+    return;
+  }
+
+  // status
+  const installed = existsSync(plistPath);
+  const healthUrl = mcpUrl.replace(/\/mcp\/?$/, "/health");
+  let health = "offline";
+  try {
+    const resp = await fetch(healthUrl, { signal: AbortSignal.timeout(1500) });
+    if (resp.ok) health = `online (${mcpUrl})`;
+  } catch {
+    // offline
+  }
+  console.log(`\nTact MCP Background Service Status`);
+  console.log(`  LaunchAgent : ${installed ? `installed (${plistPath})` : "not installed"}`);
+  console.log(`  MCP server  : ${health}`);
+  console.log(`  Log file    : ${logPath}\n`);
+}
+
 async function runStatus({ homeDir, mcpUrl, claudeDirs }) {
   const healthUrl = mcpUrl.replace(/\/mcp\/?$/, "/health");
   let serverStatus = "offline (launch Tact app to start MCP server)";
@@ -696,6 +815,7 @@ async function runStatus({ homeDir, mcpUrl, claudeDirs }) {
 function parseArgs(argv) {
   const args = argv.slice(2);
   let command = "install";
+  let subcommand = "status";
   let dryRun = false;
   let all = false;
   let only = [];
@@ -707,7 +827,14 @@ function parseArgs(argv) {
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === "install" || arg === "uninstall" || arg === "status") {
-      command = arg;
+      if (command === "service") {
+        subcommand = arg;
+      } else {
+        command = arg;
+      }
+    } else if (arg === "service") {
+      command = "service";
+      subcommand = "status";
     } else if (arg === "--dry-run") {
       dryRun = true;
     } else if (arg === "--all") {
@@ -733,6 +860,7 @@ Tact Plugin Installer
 
 Usage:
   node scripts/setup.mjs [install|uninstall|status] [options]
+  node scripts/setup.mjs service [install|uninstall|status] [--dry-run]
 
 Options:
   --dry-run                Preview changes without writing files
@@ -746,11 +874,13 @@ Options:
     }
   }
 
-  return { command, dryRun, all, only, claudeDirs, mcpUrl, homeDir, checkPath };
+  return { command, subcommand, dryRun, all, only, claudeDirs, mcpUrl, homeDir, checkPath };
 }
 
 const opts = parseArgs(process.argv);
-if (opts.command === "uninstall") {
+if (opts.command === "service") {
+  await runService(opts);
+} else if (opts.command === "uninstall") {
   await runUninstall(opts);
 } else if (opts.command === "status") {
   await runStatus(opts);

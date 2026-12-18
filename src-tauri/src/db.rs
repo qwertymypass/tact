@@ -279,7 +279,13 @@ impl Database {
         }
 
         if let Some(at) = normalized_assignee {
-            qb.push(" AND t.assignee_type = ").push_bind(at);
+            if at == "agent" || at == "human" {
+                qb.push(" AND t.assignee_type IN (")
+                    .push_bind(at)
+                    .push(", 'any')");
+            } else {
+                qb.push(" AND t.assignee_type = ").push_bind(at);
+            }
         }
 
         qb.push(

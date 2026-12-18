@@ -1,6 +1,14 @@
-use std::sync::Arc;
+use std::sync::{
+    Arc, RwLock,
+    atomic::{AtomicU64, Ordering},
+};
+use std::time::Duration;
 
-use axum::{Json, Router, routing::get};
+use axum::{
+    Json, Router,
+    extract::{Query, State},
+    routing::get,
+};
 use rmcp::{
     ErrorData, ServerHandler,
     handler::server::{router::tool::ToolRouter, wrapper::Parameters},
@@ -12,10 +20,11 @@ use rmcp::{
 };
 use serde::Deserialize;
 use serde_json::json;
+use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
 
 use crate::db::Database;
-use crate::models::{CreateNoteInput, CreateTaskInput, UpdateNoteInput};
+use crate::models::{CreateNoteInput, CreateTaskInput, TasksUpdatedEvent, UpdateNoteInput};
 
 pub const MCP_HOST: &str = "127.0.0.1";
 pub const MCP_PORT: u16 = 4321;
@@ -29,7 +38,7 @@ pub struct ListTasksParams {
     #[schemars(description = "Optional status filter: 'todo', 'in_progress', or 'done'")]
     pub status: Option<String>,
     #[schemars(
-        description = "Optional audience filter: 'agent' (for AI agents), 'human' (for humans), or 'any' (for humans or agents)"
+        description = "Optional audience filter: 'agent' (matches 'agent' + 'any'), 'human' (matches 'human' + 'any'), or 'any' (only 'any')"
     )]
     pub assignee_type: Option<String>,
 }
@@ -426,11 +435,78 @@ impl ServerHandler for TactMcpServer {
     }
 }
 
-async fn health_handler() -> Json<serde_json::Value> {
+struct ChangeHub {
+    seq: AtomicU64,
+    last_event: RwLock<Option<TasksUpdatedEvent>>,
+    notify: Notify,
+}
+
+impl ChangeHub {
+    fn new() -> Self {
+        Self {
+            seq: AtomicU64::new(0),
+            last_event: RwLock::new(None),
+            notify: Notify::new(),
+        }
+    }
+
+    fn publish(&self, reason: &str, task_id: Option<String>) {
+        if let Ok(mut guard) = self.last_event.write() {
+            *guard = Some(TasksUpdatedEvent {
+                reason: reason.to_string(),
+                task_id,
+            });
+        }
+        self.seq.fetch_add(1, Ordering::SeqCst);
+        self.notify.notify_waiters();
+    }
+
+    fn current_seq(&self) -> u64 {
+        self.seq.load(Ordering::SeqCst)
+    }
+
+    fn last_event(&self) -> Option<TasksUpdatedEvent> {
+        self.last_event.read().ok().and_then(|g| g.clone())
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct ChangesQuery {
+    since: Option<u64>,
+}
+
+async fn health_handler(State(hub): State<Arc<ChangeHub>>) -> Json<serde_json::Value> {
     Json(json!({
         "status": "ok",
         "service": "tact-mcp",
-        "endpoint": format!("http://{MCP_HOST}:{MCP_PORT}/mcp")
+        "endpoint": format!("http://{MCP_HOST}:{MCP_PORT}/mcp"),
+        "seq": hub.current_seq()
+    }))
+}
+
+async fn changes_handler(
+    State(hub): State<Arc<ChangeHub>>,
+    Query(query): Query<ChangesQuery>,
+) -> Json<serde_json::Value> {
+    let since = query.since.unwrap_or(0);
+    let current = hub.current_seq();
+    if current > since {
+        return Json(json!({
+            "seq": current,
+            "changed": true,
+            "event": hub.last_event()
+        }));
+    }
+
+    let notified = hub.notify.notified();
+    let _ = tokio::time::timeout(Duration::from_secs(25), notified).await;
+
+    let next_seq = hub.current_seq();
+    let changed = next_seq > since;
+    Json(json!({
+        "seq": next_seq,
+        "changed": changed,
+        "event": if changed { hub.last_event() } else { None }
     }))
 }
 
@@ -444,18 +520,27 @@ pub async fn start_mcp_server(
         .await
         .map_err(|e| format!("Failed to bind MCP server to {addr}: {e}"))?;
 
+    let hub = Arc::new(ChangeHub::new());
+    let hub_for_callback = hub.clone();
+    let combined_on_change: NotifyCallback = Arc::new(move |reason, task_id| {
+        hub_for_callback.publish(reason, task_id.clone());
+        on_change(reason, task_id);
+    });
+
     let mut config = StreamableHttpServerConfig::default();
     config.cancellation_token = cancel_token.clone();
 
     let service: StreamableHttpService<TactMcpServer, LocalSessionManager> =
         StreamableHttpService::new(
-            move || Ok(TactMcpServer::new(db.clone(), on_change.clone())),
+            move || Ok(TactMcpServer::new(db.clone(), combined_on_change.clone())),
             Arc::new(LocalSessionManager::default()),
             config,
         );
 
     let router = Router::new()
         .route("/health", get(health_handler))
+        .route("/changes", get(changes_handler))
+        .with_state(hub)
         .route_service("/mcp", service);
 
     tracing::info!("Tact MCP server listening on http://{addr}/mcp");
@@ -528,6 +613,7 @@ mod tests {
         let mut config = StreamableHttpServerConfig::default();
         config.cancellation_token = cancel.clone();
 
+        let hub = Arc::new(ChangeHub::new());
         let service: StreamableHttpService<TactMcpServer, LocalSessionManager> =
             StreamableHttpService::new(
                 move || Ok(TactMcpServer::new(db.clone(), on_change.clone())),
@@ -536,6 +622,8 @@ mod tests {
             );
         let router = Router::new()
             .route("/health", get(health_handler))
+            .route("/changes", get(changes_handler))
+            .with_state(hub)
             .route_service("/mcp", service);
 
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -645,7 +733,25 @@ mod tests {
         assert_eq!(status, 200);
         assert!(body.contains("NOTE-1"));
 
-        assert_eq!(notify_count.load(Ordering::SeqCst), 6);
+        // 11. Verify 'any' tasks appear under both 'agent' and 'human' filters
+        let create_any_req = r#"{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"create_task","arguments":{"title":"Shared task","project":"tact","assignee_type":"any"}}}"#;
+        let (status, _, body) = http_post(addr, "/mcp", Some(&session_id), create_any_req).await;
+        assert_eq!(status, 200);
+        assert!(body.contains("REL-2"));
+
+        let list_agent_req = r#"{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"list_tasks","arguments":{"assignee_type":"agent"}}}"#;
+        let (status, _, body) = http_post(addr, "/mcp", Some(&session_id), list_agent_req).await;
+        assert_eq!(status, 200);
+        assert!(body.contains("REL-2"), "expected 'any' task REL-2 under 'agent' filter: {body}");
+        assert!(!body.contains("REL-1"), "did not expect 'human' task REL-1 under 'agent' filter: {body}");
+
+        let list_human_req = r#"{"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"list_tasks","arguments":{"assignee_type":"human"}}}"#;
+        let (status, _, body) = http_post(addr, "/mcp", Some(&session_id), list_human_req).await;
+        assert_eq!(status, 200);
+        assert!(body.contains("REL-1"), "expected 'human' task REL-1 under 'human' filter: {body}");
+        assert!(body.contains("REL-2"), "expected 'any' task REL-2 under 'human' filter: {body}");
+
+        assert_eq!(notify_count.load(Ordering::SeqCst), 7);
 
         cancel.cancel();
         let _ = std::fs::remove_dir_all(&tmp_dir);

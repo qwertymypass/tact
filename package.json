@@ -33,7 +33,10 @@
     "tauri:build": "tauri build",
     "plugin:install": "node scripts/setup.mjs install",
     "plugin:uninstall": "node scripts/setup.mjs uninstall",
-    "plugin:status": "node scripts/setup.mjs status"
+    "plugin:status": "node scripts/setup.mjs status",
+    "service:install": "node scripts/setup.mjs service install",
+    "service:uninstall": "node scripts/setup.mjs service uninstall",
+    "service:status": "node scripts/setup.mjs service status"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.9.0",

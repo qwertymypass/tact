@@ -84,7 +84,19 @@ To build a production desktop bundle (`.app` / `.dmg`):
 npm run tauri:build
 ```
 
-Once running, Tact starts the embedded MCP server at **`http://127.0.0.1:4321/mcp`** (health endpoint: `http://127.0.0.1:4321/health`).
+Once running, Tact serves MCP at **`http://127.0.0.1:4321/mcp`** (health endpoint: `http://127.0.0.1:4321/health`).
+
+### Always-On Background MCP Daemon (macOS)
+
+To keep `http://127.0.0.1:4321/mcp` running 24/7 — even when the Tact UI is completely quit or after a reboot — install the macOS LaunchAgent (`com.tact.mcp`):
+
+```bash
+npm run service:install   # runs Tact --mcp-daemon headlessly via LaunchAgent
+npm run service:status    # check LaunchAgent + MCP health
+npm run service:uninstall # stop and remove LaunchAgent
+```
+
+When you later open **Tact.app**, the UI automatically connects to the running background daemon and subscribes to live changes over `/changes` without any port conflicts.
 
 ### 2. Install the plugin across all agent harnesses (1 command)
 
