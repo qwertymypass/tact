@@ -1,0 +1,10 @@
+{
+  "name": "tact",
+  "version": "0.1.0",
+  "description": "Local shared workspace (folders, Kanban todolists, and rich notes) uniting AI coding agents and the user over MCP",
+  "mcpServers": {
+    "tact": {
+      "httpUrl": "http://127.0.0.1:4321/mcp"
+    }
+  }
+}

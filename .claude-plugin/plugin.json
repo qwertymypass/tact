@@ -1,0 +1,5 @@
+{
+  "name": "tact",
+  "description": "Local shared workspace (folders, Kanban todolists, and rich notes) uniting AI coding agents and the user over MCP",
+  "version": "0.1.0"
+}

@@ -1,0 +1,29 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "tact",
+  "displayName": "Tact",
+  "version": "0.1.0",
+  "description": "Local shared workspace (folders, Kanban todolists, and rich notes) uniting AI coding agents and the user over MCP",
+  "logo": "assets/logo.svg",
+  "license": "MIT",
+  "homepage": "https://github.com/qwertymypass/tact",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/qwertymypass/tact.git"
+  },
+  "keywords": [
+    "tasks",
+    "todo",
+    "kanban",
+    "notes",
+    "mcp",
+    "handoff",
+    "multi-agent",
+    "tracker"
+  ],
+  "suggestedPrompts": [
+    "Посмотри открытые задачи для агентов в Tact и возьми самую приоритетную",
+    "Запиши итоги и архитектуру в заметку в нужной папке в Tact",
+    "Создай папку в Tact, распиши задачи по фиче и оставь спецификацию в заметках"
+  ]
+}
